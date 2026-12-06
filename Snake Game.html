@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Snake Game</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#111;--fg:#fff;--btn:#2a2a2a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+#score{font-size:20px}
+.wrap{position:relative}
+canvas{background:#000;border:2px solid #333;border-radius:6px;display:block}
+#over{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.75);border-radius:6px;text-align:center}
+#over button,.pad button{background:var(--btn);color:var(--fg);border:1px solid #444;border-radius:12px;font-size:22px}
+#over button{padding:10px 24px}
+.pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:8px}
+.pad button{touch-action:manipulation}
+.pad .u{grid-column:2}
+</style>
+</head>
+<body>
+<div id="score">Điểm: 0</div>
+<div class="wrap">
+  <canvas id="c"></canvas>
+  <div id="over"><div style="font-size:24px">Game Over!</div><div id="fs"></div><button id="again">Chơi lại</button></div>
+</div>
+<div class="pad">
+  <button class="u" data-d="up">▲</button>
+  <button data-d="left" style="grid-row:2;grid-column:1">◀</button>
+  <button data-d="down" style="grid-row:2;grid-column:2">▼</button>
+  <button data-d="right" style="grid-row:2;grid-column:3">▶</button>
+</div>
+<script>
+const COLS=15, ROWS=20;
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const scoreEl=document.getElementById('score'), over=document.getElementById('over');
+let CELL=20;
+function resize(){
+  CELL=Math.max(12,Math.floor(Math.min((innerWidth-24)/COLS,(innerHeight-230)/ROWS)));
+  cv.width=COLS*CELL; cv.height=ROWS*CELL; if(snake) draw();
+}
+const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+let snake,dir,queue,food,score,timer,alive;
+
+function randomFood(){
+  while(true){
+    const f=[Math.floor(Math.random()*COLS),Math.floor(Math.random()*ROWS)];
+    if(!snake.some(s=>s[0]===f[0]&&s[1]===f[1])) return f;
+  }
+}
+function start(){
+  snake=[[5,5],[4,5],[3,5]]; dir=[1,0]; queue=[]; score=0; alive=true;
+  food=randomFood(); over.style.display='none';
+  scoreEl.textContent='Điểm: 0';
+  clearInterval(timer); timer=setInterval(step,130); draw();
+}
+function setDir(name){
+  const d=DIRS[name]; if(!d||!alive) return;
+  const last=queue.length?queue[queue.length-1]:dir;
+  if(d[0]===-last[0]&&d[1]===-last[1]) return; // không quay đầu 180°
+  if(d[0]===last[0]&&d[1]===last[1]) return;
+  if(queue.length<2) queue.push(d);
+}
+function step(){
+  if(queue.length) dir=queue.shift();
+  const head=[snake[0][0]+dir[0],snake[0][1]+dir[1]];
+  const eat=head[0]===food[0]&&head[1]===food[1];
+  // đuôi sẽ rời đi nếu không ăn mồi nên không tính là va chạm
+  const body=eat?snake:snake.slice(0,-1);
+  if(head[0]<0||head[0]>=COLS||head[1]<0||head[1]>=ROWS||body.some(s=>s[0]===head[0]&&s[1]===head[1])){
+    return gameOver();
+  }
+  snake.unshift(head);
+  if(eat){score++;scoreEl.textContent='Điểm: '+score;food=randomFood();}
+  else snake.pop();
+  draw();
+}
+function gameOver(){
+  alive=false; clearInterval(timer);
+  document.getElementById('fs').textContent='Điểm: '+score;
+  over.style.display='flex';
+}
+function draw(){
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.fillStyle='#00c800';
+  snake.forEach(s=>ctx.fillRect(s[0]*CELL+1,s[1]*CELL+1,CELL-2,CELL-2));
+  ctx.fillStyle='#dc0000';
+  ctx.fillRect(food[0]*CELL+1,food[1]*CELL+1,CELL-2,CELL-2);
+}
+
+// Bàn phím
+addEventListener('keydown',e=>{
+  const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
+  if(m[e.key]){setDir(m[e.key]);e.preventDefault();}
+  if((e.key==='r'||e.key==='R')&&!alive) start();
+});
+// Nút bấm
+document.querySelectorAll('.pad button').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();setDir(b.dataset.d);});
+});
+// Vuốt màn hình
+let sx=0,sy=0;
+document.body.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;},{passive:true});
+document.body.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24) return;
+  setDir(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
+},{passive:true});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.getElementById('again').addEventListener('click',start);
+addEventListener('resize',resize);
+resize(); start();
+</script>
+</body>
+</html>
